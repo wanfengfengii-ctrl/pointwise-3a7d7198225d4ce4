@@ -1,0 +1,20 @@
+{
+  "roll": {
+    "roll_id": "ROLL-SAT", "width": 4, "length": 16,
+    "grain": "along", "stripe_period": 4, "flaws": [[0, 2]]
+  },
+  "pattern": {
+    "pattern_id": "FRONT-M", "piece": "front", "size": "M", "width": 1,
+    "length": 2, "grain": "along", "stripe_offset": 2
+  },
+  "tickets": [
+    {
+      "ticket_id": "FIRST", "roll_id": "ROLL-SAT", "pattern_id": "FRONT-M",
+      "placement": {"x": 0, "y": 2, "width": 1, "length": 2, "grain": "along"}
+    },
+    {
+      "ticket_id": "SECOND", "roll_id": "ROLL-SAT", "pattern_id": "FRONT-M",
+      "placement": {"x": 3, "y": 6, "width": 1, "length": 2, "grain": "along"}
+    }
+  ]
+}
