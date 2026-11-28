@@ -55,3 +55,27 @@ POST 使用 `Content-Type: application/json`，正文为对象。下表中的原
 首办和同参复领返回 200。非法量测或请求结构返回 422。超出幅面、错纹、碰疵、碰锁、碰已耗、同号异参、已实办、缺失现场凭据或错绑返回 409。拒绝的签发和落刀申请可以更正后重新提交。未知查回号返回 404。错误正文包含 `error` 和 `message`。
 
 完整回归使用固定量测、刀位、班次和操作号，覆盖边界相接、穿疵、锁料及实耗冲突、离线重开、错位、废刀、外单凭据、历史查回和失败回滚。失答案例观察已提交的首执后关闭尚未读取响应的连接，再重开裁台复领。
+
+## 同带分幅（主裁与补裁）
+
+一段布幅可在同一沿卷带内拆成互不相交的两块矩形，分别交给主裁和补裁；刀位仍用原卷坐标。旧裁单继续按整幅带占料，新分幅裁单只锁自己的矩形，两类锁料互相做交叉冲突检查，同一物理区域不会被算两次。
+
+分幅裁台用 `--station-id` 区分两台（默认 `MAIN`），各自一个 SQLite 文件；版房归料时通过该台的原档库核对。裁台在版房离线时凭冻结件自带的卷幅、条纹周期和相位独立复核。
+
+| 端点 | 请求字段 | 成功结果 |
+| --- | --- | --- |
+| 版房 `POST /split/cut-tickets` | `ticket_id`, `roll_id`, `pattern_id`, `region`(x/y/width/length), `grain` | 分幅冻结件（含卷幅、`stripe_period`、`phase`、`hold_id`） |
+| 版房 `GET /split/cut-tickets/{id}` | 裁单号 | 原分幅冻结件 |
+| 裁台 `POST /split/intake` | 完整分幅冻结件 | `intake_id`、`ticket_id` |
+| 裁台 `POST /split/cuts` | `operation_id`, `ticket_id`, `placement` | 分幅实刀原执（含 `rect`、`seams`） |
+| 裁台 `POST /split/transfers/offer` | `transfer_id`, `ticket_id`, `rect` | 台间移交冻结件（含原冻结件、刀缝、保留余片） |
+| 裁台 `POST /split/transfers/accept` | 完整移交冻结件 | 接片回执 |
+| 裁台 `POST /split/return-manifest` | 空对象 | 回库清单，分开列实际用料 `actual_use` 与在场余片 `remainders` |
+| 裁台 `GET /split/cuts/{id}` | 实刀号 | 原实刀读回 |
+| 版房 `POST /split/settlements` | `ticket_id`, `station_id`, `receipts`, `remainder_pieces` | 分幅交接件，含 `actual_use`、`remainders`、`hold_released` |
+| 版房 `GET /split/handovers/{id}` | 交接件号 | 原分幅交接件 |
+| 版房 `GET /roll-remnants/{roll_id}` | 卷号 | 该卷已登记余片 |
+
+落刀只允许使用一个当前可用整片内的矩形，纸样尺寸、经向和条纹相位仍须一致；刀缝记录为横或竖、贯穿当前所裁矩形的整段边界。任一落刀或移交若要跨越已落刀缝、把相邻但已分断的两片当一整片，即使版房离线也会被拒绝。裁台确认一刀后，可把自己尚未切用且未被刀缝分断的整片交给另一台，同时保留其余可用区域；同参重投、顺序颠倒或重开都不会让同一区域被重复计算。
+
+分幅归料按台分别结算：实刀必须与该台归档的原执逐一相符、不得隐藏任何一刀，报告余片必须与该台仍在场的可用整片完全一致；实耗记入 `region_use`、余片记入 `region_remnants`，整块区域结清后才解除该单的分幅锁。`python3.11 -B -m examples.split_width` 用宽 4 长 4 的条纹卷演示主裁左两列、补裁右两列的完整交接与拒单。

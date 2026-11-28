@@ -1,0 +1,14 @@
+{
+  "roll": {
+    "roll_id": "S4", "width": 4, "length": 4,
+    "grain": "along", "stripe_period": 2, "flaws": []
+  },
+  "pattern": {
+    "pattern_id": "Q2", "piece": "panel", "size": "M",
+    "width": 2, "length": 2, "grain": "along", "stripe_offset": 0
+  },
+  "regions": [
+    {"ticket_id": "LEFT", "x": 0, "width": 2},
+    {"ticket_id": "RIGHT", "x": 2, "width": 2}
+  ]
+}

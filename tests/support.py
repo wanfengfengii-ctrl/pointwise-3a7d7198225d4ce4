@@ -40,13 +40,19 @@ class Workshop:
     def db_path(self, side):
         return self.root / f'{side}.sqlite'
 
-    def start(self, side, *, shift='Saturday-AM'):
+    def start(self, side, *, shift='Saturday-AM', station_id=None, db_side=None, station_module=None):
         if side in self.processes:
             raise RuntimeError(f'{side} is already running')
-        module = {'station': 'cut.station', 'desk': 'issue.desk'}[side]
-        argv = [sys.executable, '-B', '-m', module, '--db', str(self.db_path(side)), '--port', '0']
+        if side == 'desk':
+            module = 'issue.desk'
+        else:
+            module = station_module or 'cut.station'
+        storage = db_side or side
+        argv = [sys.executable, '-B', '-m', module, '--db', str(self.db_path(storage)), '--port', '0']
         if side == 'desk':
             argv.extend(['--station-db', str(self.db_path('station')), '--shift', shift])
+        elif station_id is not None:
+            argv.extend(['--station-id', station_id])
         output = self.root / f'{side}.out'
         with output.open('wb') as log:
             process = subprocess.Popen(argv, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
@@ -81,11 +87,30 @@ class Workshop:
         self.stop(side)
         self.start(side, **kwargs)
 
+    def restart_desk_against(self, db_side):
+        """Restart the desk so its attached station archive is ``db_side``."""
+        self.stop('desk')
+        module = 'issue.desk'
+        argv = [sys.executable, '-B', '-m', module, '--db', str(self.db_path('desk')),
+                '--station-db', str(self.db_path(db_side)), '--shift', 'Saturday-AM',
+                '--port', '0']
+        output = self.root / 'desk.out'
+        with output.open('wb') as log:
+            process = subprocess.Popen(argv, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+        self.processes['desk'] = process
+        deadline = monotonic() + 10
+        while monotonic() < deadline and process.poll() is None:
+            first_line, sep, _ = output.read_bytes().partition(b'\n')
+            if sep:
+                self.ports['desk'] = json.loads(first_line)['port']
+                return
+            sleep(0.01)
+        self.stop('desk')
+        raise RuntimeError(f'desk did not start: {output.read_text(errors="replace")}')
+
     def close(self):
-        try:
-            self.stop('desk')
-        finally:
-            self.stop('station')
+        for side in tuple(self.processes):
+            self.stop(side)
 
     def request(self, side, method, path, payload=None):
         with closing(HTTPConnection('127.0.0.1', self.ports[side], timeout=8)) as conn:

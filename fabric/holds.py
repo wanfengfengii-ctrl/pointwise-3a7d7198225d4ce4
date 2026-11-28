@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from fabric.geometry import Rect, as_band_rect, overlaps_rect
 from fabric.intervals import Span, contains_span, overlaps
 from fabric.register import RollSpec, load_roll
 from fabric.remainders import unspent_spans, usable_spans
@@ -100,10 +101,22 @@ def place_hold(db, ticket_id, roll_id, span):
     allocations = load_roll_allocations(db, roll_id)
     if any(overlaps(span, entry.span) for entry in (*allocations.holds, *allocations.spent)):
         raise conflict('The proposed span overlaps a hold or actual use')
+    band = as_band_rect(span, allocations.roll.width)
+    if any(overlaps_rect(band, rect) for rect in _active_region_rects(db, roll_id)):
+        raise conflict('The full-width band overlaps an active split region')
     hold = Hold(ticket_id, ticket_id, roll_id, span)
     db.execute('INSERT INTO holds (hold_id, ticket_id, roll_id, start, stop) VALUES (?, ?, ?, ?, ?)',
                (hold.hold_id, hold.ticket_id, roll_id, span.start, span.stop))
     return hold
+
+
+def _active_region_rects(db, roll_id):
+    # The split ledger is created alongside the legacy ledger in every desk DB.
+    rows = db.execute('''SELECT x, y, width, length FROM region_holds WHERE roll_id = ?
+                         UNION ALL
+                         SELECT x, y, width, length FROM region_use WHERE roll_id = ?''',
+                      (roll_id, roll_id))
+    return tuple(Rect(row['x'], row['y'], row['width'], row['length']) for row in rows)
 
 
 def post_actual_use(db, hold_id, ticket_id, roll_id, cut_id, span):
